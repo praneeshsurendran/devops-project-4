@@ -1,0 +1,29 @@
+{
+  "name": "task-deck-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "prisma:generate": "prisma generate --schema database/schema.prisma",
+    "db:migrate": "if [ -f ../.env ]; then set -a; . ../.env; set +a; fi; prisma migrate deploy --schema database/schema.prisma",
+    "db:migrate:test": "if [ -f ../.env ]; then set -a; . ../.env; set +a; fi; DATABASE_URL=\"$TEST_DATABASE_URL\" prisma migrate deploy --schema database/schema.prisma",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "test:system": "vitest run tests/system",
+    "test": "npm run test:unit && npm run test:integration && npm run test:system"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "prisma": "^6.19.0",
+    "supertest": "^7.1.1",
+    "vitest": "^3.2.4"
+  }
+}
