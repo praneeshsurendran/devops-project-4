@@ -12,6 +12,7 @@
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
     "test:system": "vitest run tests/system",
+    "test:coverage": "vitest run tests/unit tests/integration tests/system --coverage",
     "test": "npm run test:unit && npm run test:integration && npm run test:system"
   },
   "dependencies": {
@@ -22,6 +23,7 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
+    "@vitest/coverage-v8": "^3.2.7",
     "prisma": "^6.19.0",
     "supertest": "^7.1.1",
     "vitest": "^3.2.4"

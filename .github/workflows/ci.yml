@@ -18,8 +18,11 @@ jobs:
   # 1. TEST BACKEND (with Ephemeral PostgreSQL DB) & FRONTEND
   # =========================================================================
   test-backend:
-    name: Backend Build & Test
+    name: Backend Unit, Integration & System Tests
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://testuser:testpassword@localhost:5432/testdb?schema=public
+      TEST_DATABASE_URL: postgresql://testuser:testpassword@localhost:5432/testdb?schema=public
     defaults:
       run:
         working-directory: ./backend
@@ -54,17 +57,12 @@ jobs:
         run: npm ci
 
       - name: Generate Prisma Client & Apply Migrations
-        env:
-          DATABASE_URL: postgresql://testuser:testpassword@localhost:5432/testdb?schema=public
         run: |
           npm run prisma:generate
           npm run db:migrate
 
       - name: Run Backend Tests with Coverage
-        env:
-          NODE_ENV: test
-          DATABASE_URL: postgresql://testuser:testpassword@localhost:5432/testdb?schema=public
-        run: npm test -- --coverage
+        run: npm run test:coverage
 
       - name: Upload Backend Coverage for SonarQube
         uses: actions/upload-artifact@v4
@@ -74,11 +72,30 @@ jobs:
           if-no-files-found: ignore
 
   test-frontend:
-    name: Frontend Build & Test
+    name: Frontend Unit, Integration & Browser System Tests
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://testuser:testpassword@localhost:5432/testdb?schema=public
+      TEST_DATABASE_URL: postgresql://testuser:testpassword@localhost:5432/testdb?schema=public
+      CLIENT_ORIGIN: http://localhost:5173
     defaults:
       run:
         working-directory: ./frontend
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: testuser
+          POSTGRES_PASSWORD: testpassword
+          POSTGRES_DB: testdb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U testuser -d testdb"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
 
     steps:
       - name: Checkout code
@@ -89,19 +106,50 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: "npm"
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+        working-directory: ./backend
+
+      - name: Prepare test database
+        run: |
+          npm run prisma:generate
+          npm run db:migrate
+        working-directory: ./backend
+
+      - name: Start API for browser system tests
+        run: |
+          nohup npm start > "$RUNNER_TEMP/task-deck-api.log" 2>&1 &
+          for attempt in {1..30}; do
+            if curl --fail --silent http://localhost:5000/api/health; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/task-deck-api.log"
+          exit 1
+        working-directory: ./backend
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Run Frontend Tests with Coverage
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Frontend Unit and Integration Tests with Coverage
+        run: npm run test:coverage
+
+      - name: Run Frontend Browser System Tests
         env:
           CI: true
-        run: npm test -- --coverage --watchAll=false
+        run: npm run test:system
 
       - name: Build Frontend Bundle
         env:
-          VITE_API_URL: ${{ vars.VITE_API_URL || '/api' }}
+          VITE_API_URL: /api
         run: npm run build
 
       - name: Upload Frontend Coverage for SonarQube
@@ -208,7 +256,7 @@ jobs:
           context: ./frontend
           load: true
           build-args: |
-            VITE_API_URL=${{ vars.VITE_API_URL || '/api' }}
+            VITE_API_URL=/api
           tags: frontend:${{ steps.meta.outputs.SHA_TAG }}
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
