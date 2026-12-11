@@ -1,4 +1,4 @@
-# Shared dependencies and generated Prisma Client.
+# Stage 1: Build the application and its dependencies.
 FROM node:22-alpine AS build
 WORKDIR /app
 
@@ -10,16 +10,17 @@ COPY database ./database
 RUN npm run prisma:generate
 COPY src ./src
 
-# Build this target for the one-off ECS database migration task.
+# Stage 2: Run database migrations in a separate stage to avoid including dev dependencies in the final image.
 FROM build AS migration
 ENV NODE_ENV=production \
     PORT=5000
 CMD ["npm", "run", "db:migrate"]
 
-# Keep Prisma CLI and test tools out of the API runtime image.
+# Stage 3: Create a production image with only the necessary dependencies and files.
 FROM build AS production-dependencies
 RUN npm prune --omit=dev
 
+# Stage 4: Create the final runtime image.
 FROM node:22-alpine AS runtime
 WORKDIR /app
 RUN apk add --no-cache openssl
